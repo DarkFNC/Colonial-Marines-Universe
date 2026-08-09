@@ -2,6 +2,8 @@ using System.Linq;
 using Content.Server.GameTicking;
 using Content.Server.Station.Components;
 using Content.Server.Station.Systems;
+using Content.Server.Shuttles.Components;
+using Content.Server.Shuttles.Systems;
 using Content.Shared._CMU14.ZLevels.Core;
 using Content.Shared._CMU14.ZLevels.Core.EntitySystems;
 using Robust.Server.GameObjects;
@@ -17,6 +19,7 @@ public sealed partial class CMUZLevelsSystem : CMUSharedZLevelsSystem
     [Dependency] private MetaDataSystem _meta = default!;
     [Dependency] private StationSystem _station = default!;
     [Dependency] private TransformSystem _transform = default!;
+    [Dependency] private ShuttleSystem _shuttle = default!;
 
     public CMUZLevelOpeningCache OpeningCache => _zOpeningCache;
 
@@ -106,7 +109,8 @@ public sealed partial class CMUZLevelsSystem : CMUSharedZLevelsSystem
             depth++;
         }
 
-        TryAddMapsIntoZNetwork(stationNetwork, dict);
+        if (TryAddMapsIntoZNetwork(stationNetwork, dict))
+            StabilizeZLevelDeckGrids(dict.Keys);
     }
 
     private void AddZLevelGridsToStations(
@@ -136,4 +140,26 @@ public sealed partial class CMUZLevelsSystem : CMUSharedZLevelsSystem
             _station.AddGridToStation(resolvedStation, grid);
         }
     }
+
+    private void StabilizeZLevelDeckGrids(IEnumerable<EntityUid> maps)
+    {
+        foreach (var mapUid in maps)
+        {
+            if (!TryComp<MapComponent>(mapUid, out var map))
+                continue;
+
+            var query = EntityQueryEnumerator<MapGridComponent, TransformComponent>();
+            while (query.MoveNext(out var gridUid, out _, out var gridXform))
+            {
+                if (gridXform.MapID != map.MapId)
+                    continue;
+
+                _shuttle.Disable(gridUid);
+
+                if (TryComp<ShuttleComponent>(gridUid, out var shuttle))
+                    shuttle.Enabled = false;
+            }
+        }
+    }
+
 }
